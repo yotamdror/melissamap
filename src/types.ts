@@ -14,8 +14,8 @@ export interface Place {
   isBar: boolean;
   notes: string;
   neighborhood: string;
-  borough: string;
-  city: string;
+  borough?: string;
+  city?: string;
   // Enriched by Places API
   lat?: number;
   lng?: number;
@@ -27,7 +27,10 @@ export interface Place {
   priceLevel?: 1 | 2 | 3 | 4;
   googleRating?: number;
   googleRatingCount?: number;
-  openPeriods?: OpenPeriod[];
+  // Stored as OpenPeriod[] in data/places.json and packed into a compact
+  // comma-separated string ("dHHMMHHMM,...") by /api/places to shrink payload
+  // size and avoid allocating ~15k nested objects during mobile JSON.parse.
+  openPeriods?: OpenPeriod[] | string;
   weekdayHours?: string[];
   // Set by scripts/prune-closed.ts from the sheet's Closed column - kept in
   // the data (not dropped) so an admin can review what's been marked closed.
@@ -35,6 +38,7 @@ export interface Place {
 }
 
 export interface PlacesData {
+  role?: 'admin' | 'viewer';
   lastUpdated: string | null;
   places: Place[];
 }
