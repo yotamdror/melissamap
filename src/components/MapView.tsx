@@ -299,11 +299,6 @@ function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
                 <span className="map-legend__dot" style={{ background: PIN_COLORS.snack }} />
                 Snack
               </span>
-              <span className="map-legend__sep" aria-hidden="true" />
-              <span className="map-legend__item">
-                <span className="map-legend__dot map-legend__dot--want" />
-                Want
-              </span>
             </>
           )}
         </div>
