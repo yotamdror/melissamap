@@ -474,21 +474,59 @@ button, a, input, textarea {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.place-card__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.place-card__center-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--color-sidebar-input);
+  color: var(--color-sidebar-text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+@media (hover: hover) {
+  .place-card__center-btn:hover {
+    background: #363639;
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.place-card__center-btn:active {
+  transform: scale(0.97);
+}
+
 .place-card__cta {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
-  margin-top: 14px;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border-radius: 12px;
   background: #ffffff;
   color: #1c1c1e;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   transition: opacity 0.15s, transform 0.15s;
 }
 

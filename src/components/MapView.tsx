@@ -7,6 +7,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import type { Place } from '../types';
 import { shortCuisineLabel } from '../lib/cuisineLabel';
+import { offsetLatLngByPixels } from '../lib/pinGeometry';
 import {
   FALLBACK_ICON_ANCHOR,
   FALLBACK_ICON_SIZE,
@@ -49,6 +50,7 @@ function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
   const overlayRef = useRef<PinOverlayController | null>(null);
   const fallbackMarkers = useRef(new Map<string, { place: Place; marker: google.maps.Marker }>());
   const userLocationMarker = useRef<google.maps.Marker | null>(null);
+  const placeCardRef = useRef<HTMLElement | null>(null);
   const toastTimer = useRef<number | null>(null);
 
   const [renderMode, setRenderMode] = useState<RenderMode>('pending');
@@ -251,6 +253,24 @@ function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
     );
   }
 
+  function handleCenterOnPlace(target: Place) {
+    if (!map || target.lat == null || target.lng == null) return;
+    const currentZoom = map.getZoom() ?? INITIAL_ZOOM;
+    const targetZoom = Math.max(currentZoom, 15);
+    // On mobile the place card sits across the bottom of the map, so offset the
+    // camera center downward by half the card's height to land the pin dead-center
+    // in the visible map area above the card.
+    const isMobileLayout = window.innerWidth < 768;
+    const cardHeight = isMobileLayout ? (placeCardRef.current?.offsetHeight ?? 0) : 0;
+    const center = cardHeight > 0
+      ? offsetLatLngByPixels(target.lat, target.lng, 0, Math.round(cardHeight / 2), targetZoom)
+      : { lat: target.lat, lng: target.lng };
+    if (currentZoom < targetZoom) {
+      map.setZoom(targetZoom);
+    }
+    map.panTo(center);
+  }
+
   const place = selectedId ? places.find(p => p.id === selectedId) : null;
   const placeColor = place ? PIN_COLORS[placePinType(place)] : null;
   const todayHours = place?.weekdayHours && place.weekdayHours.length > 0
@@ -305,7 +325,7 @@ function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
       )}
 
       {place && place.lat != null && place.lng != null && (
-        <section className="place-card" aria-label={place.name}>
+        <section ref={placeCardRef} className="place-card" aria-label={place.name}>
           <div className="place-card__header">
             <div className="place-card__title-wrap">
               <span
@@ -377,23 +397,37 @@ function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
             <p className="place-card__notes">{place.notes}</p>
           )}
 
-          {place.placeId && (
-            <a
-              // Documented Google Maps URL scheme for linking to a specific
-              // place by ID - the informal "?q=place_id:X" form gets mangled
-              // (treated as literal search text) when the native Maps app
-              // intercepts the link on mobile.
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}&query_place_id=${place.placeId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="place-card__cta"
+          <div className="place-card__footer">
+            <button
+              type="button"
+              className="place-card__center-btn"
+              onClick={() => handleCenterOnPlace(place)}
+              aria-label={`Center map on ${place.name}`}
             >
-              <span>Open in Google Maps</span>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M6 3.5h6.5V10M12.25 3.75L4 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="10" cy="10" r="3" stroke="currentColor" strokeWidth="1.7" />
+                <path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
               </svg>
-            </a>
-          )}
+              <span>Center</span>
+            </button>
+            {place.placeId && (
+              <a
+                // Documented Google Maps URL scheme for linking to a specific
+                // place by ID - the informal "?q=place_id:X" form gets mangled
+                // (treated as literal search text) when the native Maps app
+                // intercepts the link on mobile.
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}&query_place_id=${place.placeId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="place-card__cta"
+              >
+                <span>Open in Google Maps</span>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M6 3.5h6.5V10M12.25 3.75L4 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </a>
+            )}
+          </div>
         </section>
       )}
     </>

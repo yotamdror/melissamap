@@ -18,6 +18,27 @@ export function latLngToMercator(lat: number, lng: number): [number, number] {
   return [mx, my];
 }
 
+/**
+ * Returns a camera center offset from (lat, lng) by (dxPx, dyPx) CSS pixels at
+ * the given zoom level. Positive dyPx moves the camera center South (downward)
+ * so the target pin appears higher up in the visible area above a bottom sheet.
+ */
+export function offsetLatLngByPixels(
+  lat: number,
+  lng: number,
+  dxPx: number,
+  dyPx: number,
+  zoom: number,
+): { lat: number; lng: number } {
+  const worldPx = 256 * Math.pow(2, zoom);
+  const [mx, my] = latLngToMercator(lat, lng);
+  const nextMx = mx + dxPx / worldPx;
+  const nextMy = Math.max(0.0001, Math.min(0.9999, my + dyPx / worldPx));
+  const nextLng = nextMx * 360 - 180;
+  const nextLat = (2 * Math.atan(Math.exp((0.5 - nextMy) * 2 * Math.PI)) - Math.PI / 2) / DEG_TO_RAD;
+  return { lat: nextLat, lng: nextLng };
+}
+
 const [ORIGIN_MX, ORIGIN_MY] = latLngToMercator(PIN_ORIGIN.lat, PIN_ORIGIN.lng);
 const DEFAULT_METERS_PER_MERCATOR =
   2 * Math.PI * WGS84_EQUATORIAL_RADIUS_M * Math.cos(PIN_ORIGIN.lat * DEG_TO_RAD);

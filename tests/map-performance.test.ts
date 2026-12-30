@@ -6,6 +6,7 @@ import {
   calibrateMetersPerMercator,
   hitTestPins,
   latLngToOriginMercator,
+  offsetLatLngByPixels,
   projectMercatorToScreen,
   sortPinsForDraw,
 } from '../src/lib/pinGeometry.ts';
@@ -98,6 +99,14 @@ describe('pinGeometry WebGL math and hit-testing', () => {
 
     const sorted = sortPinsForDraw([southVisited, wantSelected, northVisited, wantPlain], 'ws');
     assert.deepEqual(sorted.map(p => p.id), ['wp', 'nv', 'sv', 'ws']);
+  });
+
+  it('offsetLatLngByPixels shifts camera south for positive dyPx so pin sits above bottom card', () => {
+    const shifted = offsetLatLngByPixels(40.703, -73.922, 0, 120, 15);
+    assert.ok(shifted.lat < 40.703, 'positive dyPx moves camera center south');
+    assert.ok(Math.abs(shifted.lng - -73.922) < 1e-9, 'zero dxPx preserves longitude');
+    const back = offsetLatLngByPixels(shifted.lat, shifted.lng, 0, -120, 15);
+    assert.ok(Math.abs(back.lat - 40.703) < 1e-6, 'inverse offset recovers original latitude');
   });
 });
 
