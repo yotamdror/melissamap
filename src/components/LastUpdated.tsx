@@ -11,5 +11,5 @@ export default function LastUpdated({ date }: Props) {
     year: 'numeric',
   });
 
-  return <div className="last-updated">Updated {formatted}</div>;
+  return <span className="last-updated">Updated {formatted}</span>;
 }

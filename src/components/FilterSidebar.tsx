@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Filters, PlaceType } from '../types';
 import { shortCuisineLabel } from '../lib/cuisineLabel';
 import { matchesNeighborhoodQuery, matchesQuery } from '../lib/matchesQuery';
+import LastUpdated from './LastUpdated';
 
 interface Props {
   filters: Filters;
@@ -15,6 +16,7 @@ interface Props {
   view: 'map' | 'list';
   onViewChange: (v: 'map' | 'list') => void;
   resultCount: number;
+  lastUpdated: string | null;
 }
 
 const TYPES: { key: PlaceType; label: string }[] = [
@@ -77,9 +79,19 @@ export default function FilterSidebar({
   view,
   onViewChange,
   resultCount,
+  lastUpdated,
 }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sheetOpen]);
 
   function toggleType(type: PlaceType) {
     const types = filters.types.includes(type)
@@ -226,8 +238,11 @@ export default function FilterSidebar({
           </button>
         </div>
 
-        <div className="filter-bar__count">
-          {resultCount.toLocaleString()} {filters.closedOnly ? 'graves' : 'places'}
+        <div className="filter-bar__meta">
+          <span className="filter-bar__count">
+            {resultCount.toLocaleString()} {filters.closedOnly ? 'graves' : 'places'}
+          </span>
+          <LastUpdated date={lastUpdated} />
         </div>
 
         {chips.length > 0 && (
@@ -246,12 +261,16 @@ export default function FilterSidebar({
       </div>
 
       {sheetOpen && (
-        <div className="place-modal">
+        <div className="place-modal" role="dialog" aria-modal="true" aria-label="Filters">
           <div className="place-modal__backdrop" onClick={() => setSheetOpen(false)} />
           <div className="place-modal__sheet">
             <div className="place-modal__header">
               <span className="filter-sidebar__title">Filters</span>
-              <button className="filter-sidebar__close" onClick={() => setSheetOpen(false)} aria-label="Close">×</button>
+              <button className="filter-sidebar__close" onClick={() => setSheetOpen(false)} aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M4.5 4.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
             </div>
 
             <div className="filter-section__label">Category</div>

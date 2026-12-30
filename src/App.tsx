@@ -3,7 +3,6 @@ import PasswordGate from './components/PasswordGate';
 import MapView from './components/MapView';
 import ListView from './components/ListView';
 import FilterSidebar from './components/FilterSidebar';
-import LastUpdated from './components/LastUpdated';
 import type { PlacesData, Filters, Place } from './types';
 import { isOpenNow } from './lib/openNow';
 
@@ -198,7 +197,10 @@ export default function App() {
     if (!loadFailed) return null;
     return (
       <div className="app">
-        <div role="alert">Places could not load. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
+        <div className="app__error-banner" role="alert">
+          <span>Places could not load.</span>
+          <button className="app__error-retry" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+        </div>
       </div>
     );
   }
@@ -207,7 +209,12 @@ export default function App() {
 
   return (
     <div className="app">
-      {loadFailed && <div role="alert">Places could not load. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></div>}
+      {loadFailed && (
+        <div className="app__error-banner" role="alert">
+          <span>Places could not load.</span>
+          <button className="app__error-retry" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+        </div>
+      )}
       {data && <FilterSidebar
         filters={filters}
         onChange={setFilters}
@@ -220,10 +227,16 @@ export default function App() {
         view={view}
         onViewChange={setView}
         resultCount={filtered.length}
+        lastUpdated={data.lastUpdated ?? null}
       />}
       <div className="app__content">
         <div hidden={view !== 'map'}>
-          <MapView places={filtered} isAdmin={isAdmin} onEdit={setFormTarget} />
+          <MapView
+            places={filtered}
+            isAdmin={isAdmin}
+            onEdit={setFormTarget}
+            closedOnly={filters.closedOnly}
+          />
         </div>
         {view === 'list' && (
           <ListView
@@ -235,7 +248,7 @@ export default function App() {
         )}
       </div>
       {formTarget && (
-        <Suspense fallback={<div role="status">Loading editor…</div>}>
+        <Suspense fallback={<div className="app__status-toast" role="status">Loading editor…</div>}>
           <PlaceFormModal
             editing={formTarget === 'new' ? null : formTarget}
             onClose={() => setFormTarget(null)}
@@ -245,7 +258,6 @@ export default function App() {
           />
         </Suspense>
       )}
-      <LastUpdated date={data?.lastUpdated ?? null} />
     </div>
   );
 }

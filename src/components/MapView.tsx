@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import {
   APIProvider,
   Map as GoogleMap,
-  InfoWindow,
   RenderingType,
   useMap,
 } from '@vis.gl/react-google-maps';
@@ -11,6 +10,7 @@ import { shortCuisineLabel } from '../lib/cuisineLabel';
 import {
   FALLBACK_ICON_ANCHOR,
   FALLBACK_ICON_SIZE,
+  PIN_COLORS,
   createWebGLPinOverlay,
   getFallbackPinIconUrl,
   placePinType,
@@ -27,6 +27,7 @@ interface Props {
   places: Place[];
   isAdmin: boolean;
   onEdit: (p: Place) => void;
+  closedOnly: boolean;
 }
 
 type RenderMode = 'pending' | 'webgl' | 'fallback';
@@ -43,12 +44,17 @@ function resolveRenderMode(map: google.maps.Map): RenderMode {
   return 'pending';
 }
 
-function Markers({ places, isAdmin, onEdit }: Props) {
+function MapOverlays({ places, isAdmin, onEdit, closedOnly }: Props) {
   const map = useMap();
   const overlayRef = useRef<PinOverlayController | null>(null);
   const fallbackMarkers = useRef(new Map<string, { place: Place; marker: google.maps.Marker }>());
+  const userLocationMarker = useRef<google.maps.Marker | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
   const [renderMode, setRenderMode] = useState<RenderMode>('pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   // Detect whether Google Maps initialized with WebGLOverlayView support or
   // fell back to Raster (e.g. device without WebGL or missing Vector Map ID).
@@ -78,6 +84,16 @@ function Markers({ places, isAdmin, onEdit }: Props) {
       setSelectedId(null);
     }
   }, [places, selectedId]);
+
+  // Escape closes the open place card.
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId]);
 
   // Primary path: single GPU WebGLOverlayView draw call + single tap listener.
   useEffect(() => {
@@ -165,7 +181,7 @@ function Markers({ places, isAdmin, onEdit }: Props) {
     }
   }, [map, renderMode, places]);
 
-  // Cleanup fallback markers on unmount.
+  // Cleanup fallback markers, GPS dot, and notice timer on unmount.
   useEffect(() => {
     const entries = fallbackMarkers.current;
     return () => {
@@ -174,56 +190,198 @@ function Markers({ places, isAdmin, onEdit }: Props) {
         marker.setMap(null);
       }
       entries.clear();
+      userLocationMarker.current?.setMap(null);
+      userLocationMarker.current = null;
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     };
   }, [map]);
 
+  function showLocationNotice(message: string) {
+    setLocationNotice(message);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setLocationNotice(null), 4000);
+  }
+
+  function handleLocateMe() {
+    if (!map || locating) return;
+    if (!navigator.geolocation) {
+      showLocationNotice('Location is not supported in this browser.');
+      return;
+    }
+
+    setLocating(true);
+    setLocationNotice(null);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setLocating(false);
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (userLocationMarker.current) {
+          userLocationMarker.current.setPosition(coords);
+          userLocationMarker.current.setMap(map);
+        } else {
+          userLocationMarker.current = new google.maps.Marker({
+            map,
+            position: coords,
+            clickable: false,
+            zIndex: 9999,
+            title: 'Your location',
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 7,
+              fillColor: '#0A84FF',
+              fillOpacity: 1,
+              strokeColor: '#FFFFFF',
+              strokeWeight: 2.5,
+            },
+          });
+        }
+        map.panTo(coords);
+        const currentZoom = map.getZoom() ?? INITIAL_ZOOM;
+        if (currentZoom < 15) map.setZoom(15);
+      },
+      err => {
+        setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          showLocationNotice('Location access denied — enable it in browser settings.');
+        } else {
+          showLocationNotice('Could not find your location. Try again.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
+  }
+
   const place = selectedId ? places.find(p => p.id === selectedId) : null;
-  if (!place || place.lat == null || place.lng == null) return null;
+  const placeColor = place ? PIN_COLORS[placePinType(place)] : null;
+  const todayHours = place?.weekdayHours && place.weekdayHours.length > 0
+    ? place.weekdayHours[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]
+    : null;
 
   return (
-    <InfoWindow
-      position={{ lat: place.lat, lng: place.lng }}
-      pixelOffset={[0, -28]}
-      onCloseClick={() => setSelectedId(null)}
-    >
-      <div className="info-window">
-        <div className="info-window__row">
-          <div className="info-window__name">{place.name}</div>
-          {isAdmin && (
-            <button className="list-row__edit" onClick={() => onEdit(place)} aria-label={`Edit ${place.name}`}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                <path d="M11.5 2.5l2 2L5 13l-2.5.5.5-2.5 8.5-8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-              </svg>
-            </button>
-          )}
+    <>
+      {locationNotice && (
+        <div className="map-toast" role="status">
+          {locationNotice}
         </div>
+      )}
 
-        <div className="info-window__facts">
-          {[
-            place.cuisine ? shortCuisineLabel(place.cuisine) : null,
-            place.priceLevel ? '$'.repeat(place.priceLevel) : null,
-            place.googleRating != null
-              ? `★ ${place.googleRating.toFixed(1)}${place.googleRatingCount != null ? ` (${place.googleRatingCount.toLocaleString()})` : ''}`
-              : null,
-          ].filter(Boolean).join('  ·  ')}
-        </div>
+      <button
+        type="button"
+        className={`map-locate-btn${locating ? ' map-locate-btn--locating' : ''}${place ? ' map-locate-btn--hidden' : ''}`}
+        onClick={handleLocateMe}
+        aria-label="Center map on my location"
+        title="Near me"
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="3" stroke="currentColor" strokeWidth="1.7" />
+          <path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
+      </button>
 
-        {(place.neighborhood || place.hasBeenTo || place.closed) && (
-          <div className="info-window__row">
-            <span className="info-window__neighborhood">{place.neighborhood}</span>
-            {place.closed && <span className="info-window__badge info-window__badge--closed">🪦 Closed</span>}
-            {place.hasBeenTo && <span className="info-window__badge">Visited</span>}
-          </div>
-        )}
-
-        <div className="info-window__row">
-          {place.weekdayHours && place.weekdayHours.length > 0 ? (
-            <span className="info-window__hours">
-              {place.weekdayHours[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]}
+      {!place && (
+        <div className="map-legend" aria-label="Pin color legend">
+          {closedOnly ? (
+            <span className="map-legend__item">
+              <span className="map-legend__dot" style={{ background: PIN_COLORS.closed }} />
+              Closed
             </span>
           ) : (
-            <span className="info-window__hours info-window__hours--unknown">Hours unknown</span>
+            <>
+              <span className="map-legend__item">
+                <span className="map-legend__dot" style={{ background: PIN_COLORS.restaurant }} />
+                Food
+              </span>
+              <span className="map-legend__item">
+                <span className="map-legend__dot" style={{ background: PIN_COLORS.bar }} />
+                Bar
+              </span>
+              <span className="map-legend__item">
+                <span className="map-legend__dot" style={{ background: PIN_COLORS.snack }} />
+                Snack
+              </span>
+              <span className="map-legend__sep" aria-hidden="true" />
+              <span className="map-legend__item">
+                <span className="map-legend__dot map-legend__dot--want" />
+                Want
+              </span>
+            </>
           )}
+        </div>
+      )}
+
+      {place && place.lat != null && place.lng != null && (
+        <section className="place-card" aria-label={place.name}>
+          <div className="place-card__header">
+            <div className="place-card__title-wrap">
+              <span
+                className="place-card__dot"
+                style={{ background: placeColor ?? PIN_COLORS.restaurant }}
+                aria-hidden="true"
+              />
+              <h2 className="place-card__name">{place.name}</h2>
+            </div>
+            <div className="place-card__actions">
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="place-card__icon-btn"
+                  onClick={() => onEdit(place)}
+                  aria-label={`Edit ${place.name}`}
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M11.5 2.5l2 2L5 13l-2.5.5.5-2.5 8.5-8.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              )}
+              <button
+                type="button"
+                className="place-card__icon-btn"
+                onClick={() => setSelectedId(null)}
+                aria-label="Close place details"
+              >
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M4.5 4.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div className="place-card__facts">
+            {[
+              place.cuisine ? shortCuisineLabel(place.cuisine) : null,
+              place.priceLevel ? '$'.repeat(place.priceLevel) : null,
+              place.googleRating != null
+                ? `★ ${place.googleRating.toFixed(1)}${place.googleRatingCount != null ? ` (${place.googleRatingCount.toLocaleString()})` : ''}`
+                : null,
+            ].filter(Boolean).join('  ·  ')}
+          </div>
+
+          {(place.neighborhood || place.hasBeenTo || place.closed) && (
+            <div className="place-card__meta">
+              {place.neighborhood && (
+                <span className="place-card__neighborhood">{place.neighborhood}</span>
+              )}
+              <div className="place-card__badges">
+                {place.closed && (
+                  <span className="place-card__badge place-card__badge--closed">Closed</span>
+                )}
+                {place.hasBeenTo ? (
+                  <span className="place-card__badge place-card__badge--visited">Visited</span>
+                ) : (
+                  !place.closed && <span className="place-card__badge">Want to try</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className={`place-card__hours${todayHours ? '' : ' place-card__hours--unknown'}`}>
+            {todayHours ?? 'Hours unknown'}
+          </div>
+
+          {place.notes && (
+            <p className="place-card__notes">{place.notes}</p>
+          )}
+
           {place.placeId && (
             <a
               // Documented Google Maps URL scheme for linking to a specific
@@ -233,22 +391,21 @@ function Markers({ places, isAdmin, onEdit }: Props) {
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}&query_place_id=${place.placeId}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="info-window__rating-link"
+              className="place-card__cta"
             >
-              Google reviews
+              <span>Open in Google Maps</span>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 3.5h6.5V10M12.25 3.75L4 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </a>
           )}
-        </div>
-
-        {place.notes && (
-          <div className="info-window__notes">{place.notes}</div>
-        )}
-      </div>
-    </InfoWindow>
+        </section>
+      )}
+    </>
   );
 }
 
-export default function MapView({ places, isAdmin, onEdit }: Props) {
+export default function MapView({ places, isAdmin, onEdit, closedOnly }: Props) {
   return (
     <div className="map-container">
       <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
@@ -267,7 +424,7 @@ export default function MapView({ places, isAdmin, onEdit }: Props) {
           clickableIcons={false}
           style={{ width: '100%', height: '100%' }}
         >
-          <Markers places={places} isAdmin={isAdmin} onEdit={onEdit} />
+          <MapOverlays places={places} isAdmin={isAdmin} onEdit={onEdit} closedOnly={closedOnly} />
         </GoogleMap>
       </APIProvider>
     </div>

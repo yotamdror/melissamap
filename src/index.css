@@ -5,24 +5,57 @@
 }
 
 :root {
-  --color-restaurant: #F4845F;
+  /* Pin & category colors — unified 1:1 with WebGL map pins */
+  --color-restaurant: #FF6B6B;
   --color-bar: #4ECDC4;
   --color-snack: #FFD93D;
   --color-closed: #98989D;
+
+  /* Dark UI surface palette */
   --color-sidebar-bg: #1c1c1e;
+  --color-sidebar-elevated: #242426;
   --color-sidebar-text: #ffffff;
-  --color-sidebar-muted: #8e8e93;
+  --color-sidebar-muted: #9e9ea6;
   --color-sidebar-input: #2c2c2e;
   --color-sidebar-border: #3a3a3c;
-  --color-accent: #FF6B6B;
+
+  /* Semantic accents */
+  --color-accent: #e04f4f;
+  --color-danger: #ff453a;
+  --color-link: #5ac8fa;
+  --color-hours-unknown: #f0c44d;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 html, body, #root {
   height: 100%;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
+  background: var(--color-sidebar-bg);
+  color: var(--color-sidebar-text);
   font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(255, 107, 107, 0.32);
+  color: #ffffff;
+}
+
+input, textarea {
+  caret-color: var(--color-restaurant);
+}
+
+button, a, input, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(button, a, input, textarea):focus-visible {
+  outline: 2px solid var(--color-restaurant);
+  outline-offset: 2px;
 }
 
 /* ── Layout ────────────────────────────────────────────────────────────────── */
@@ -40,6 +73,45 @@ html, body, #root {
   min-height: 0;
 }
 
+.app__error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  background: #3a1919;
+  border-bottom: 1px solid rgba(255, 69, 58, 0.45);
+  color: #ffd6d4;
+  font-size: 14px;
+}
+
+.app__error-retry {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app__status-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid var(--color-sidebar-border);
+  color: var(--color-sidebar-text);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
 /* ── Password gate ─────────────────────────────────────────────────────────── */
 
 .password-gate {
@@ -49,18 +121,20 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   z-index: 1000;
 }
 
 .password-gate__card {
   background: #2c2c2e;
   border-radius: 16px;
-  padding: 40px 32px;
+  padding: 36px 28px;
   width: 100%;
   max-width: 360px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 .password-gate__collage {
@@ -97,12 +171,14 @@ html, body, #root {
   color: var(--color-sidebar-muted);
   text-align: center;
   margin-top: -12px;
+  line-height: 1.4;
 }
 
 .password-gate__input {
   width: 100%;
-  padding: 14px 16px;
-  background: var(--color-sidebar-input);
+  min-height: 48px;
+  padding: 12px 16px;
+  background: var(--color-sidebar-bg);
   border: 1px solid var(--color-sidebar-border);
   border-radius: 10px;
   color: var(--color-sidebar-text);
@@ -112,14 +188,15 @@ html, body, #root {
 }
 
 .password-gate__input:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-restaurant);
 }
 
 .password-gate__btn {
   width: 100%;
-  padding: 14px;
+  min-height: 48px;
+  padding: 12px 16px;
   background: var(--color-accent);
-  color: white;
+  color: #ffffff;
   border: none;
   border-radius: 10px;
   font-size: 16px;
@@ -128,41 +205,331 @@ html, body, #root {
   transition: opacity 0.15s;
 }
 
-.password-gate__btn:hover { opacity: 0.9; }
+@media (hover: hover) {
+  .password-gate__btn:hover { opacity: 0.92; }
+}
 .password-gate__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .password-gate__error {
   font-size: 13px;
-  color: #ff453a;
+  color: var(--color-danger);
   text-align: center;
 }
 
-/* ── Map ───────────────────────────────────────────────────────────────────── */
+/* ── Map & map overlays ────────────────────────────────────────────────────── */
 
 .map-container {
   position: absolute;
   inset: 0;
 }
 
-/* Map/List toggle - lives inline in the filter bar now, not floating over
-   the content, so it's identical in both views instead of a separate
-   overlay control. */
+.map-locate-btn {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  z-index: 15;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(28, 28, 30, 0.92);
+  color: var(--color-sidebar-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: transform 0.2s var(--ease-out), opacity 0.2s var(--ease-out), background 0.15s;
+}
+
+.map-locate-btn:active {
+  transform: scale(0.94);
+}
+
+.map-locate-btn--locating {
+  color: var(--color-link);
+  animation: map-locate-pulse 1.1s ease-in-out infinite;
+}
+
+.map-locate-btn--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
+@keyframes map-locate-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.map-legend {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e5e5ea;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.map-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.map-legend__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.map-legend__dot--want {
+  background: var(--color-restaurant);
+  opacity: 0.55;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+
+.map-legend__sep {
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.map-toast {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 25;
+  max-width: calc(100% - 24px);
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--color-sidebar-text);
+  font-size: 13px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* ── Dark floating place card (replaces Google's white InfoWindow) ─────────── */
+
+.place-card {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 20;
+  background: rgba(28, 28, 30, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 18px;
+  padding: 16px;
+  color: var(--color-sidebar-text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  animation: place-card-in 0.24s var(--ease-out);
+  max-height: min(55vh, 360px);
+  overflow-y: auto;
+}
+
+@keyframes place-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.place-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.place-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.place-card__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.place-card__name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-sidebar-text);
+}
+
+.place-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: -4px -4px 0 0;
+}
+
+.place-card__icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-sidebar-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+@media (hover: hover) {
+  .place-card__icon-btn:hover {
+    background: var(--color-sidebar-input);
+    color: var(--color-sidebar-text);
+  }
+}
+
+.place-card__icon-btn:active {
+  background: var(--color-sidebar-input);
+  color: var(--color-sidebar-text);
+}
+
+.place-card__facts {
+  font-size: 14px;
+  color: #e5e5ea;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.place-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.place-card__neighborhood {
+  font-size: 13px;
+  color: var(--color-sidebar-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-card__badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.place-card__badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--color-sidebar-input);
+  color: #d1d1d6;
+}
+
+.place-card__badge--visited {
+  background: rgba(48, 209, 88, 0.18);
+  color: #5de27e;
+}
+
+.place-card__badge--closed {
+  background: rgba(152, 152, 157, 0.28);
+  color: #e5e5ea;
+}
+
+.place-card__hours {
+  font-size: 13px;
+  color: var(--color-sidebar-muted);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.place-card__hours--unknown {
+  color: var(--color-hours-unknown);
+}
+
+.place-card__notes {
+  font-size: 14px;
+  color: #f2f2f7;
+  line-height: 1.45;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.place-card__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1c1c1e;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+@media (hover: hover) {
+  .place-card__cta:hover { opacity: 0.9; }
+}
+.place-card__cta:active { transform: scale(0.98); }
+
+/* ── Map/List toggle ───────────────────────────────────────────────────────── */
+
 .view-toggle {
   display: flex;
   gap: 2px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
-  border-radius: 8px;
-  padding: 2px;
+  border-radius: 10px;
+  padding: 3px;
+  min-height: 44px;
+  align-items: stretch;
+  flex-shrink: 0;
 }
 
 .view-toggle__option {
-  padding: 5px 12px;
-  border-radius: 6px;
+  padding: 0 12px;
+  border-radius: 7px;
   border: none;
   background: transparent;
   color: var(--color-sidebar-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -185,16 +552,17 @@ html, body, #root {
 .list-view__scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 16px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .list-view__add-btn {
   width: 100%;
+  min-height: 46px;
   padding: 12px;
   background: var(--color-accent);
   border: none;
   border-radius: 10px;
-  color: white;
+  color: #ffffff;
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
@@ -230,11 +598,11 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
-  border-radius: 7px;
+  border-radius: 9px;
   color: var(--color-sidebar-muted);
   cursor: pointer;
   flex-shrink: 0;
@@ -253,6 +621,7 @@ html, body, #root {
   font-size: 13px;
   color: var(--color-sidebar-muted);
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
 .list-row__reviews-link {
@@ -278,6 +647,39 @@ html, body, #root {
   line-height: 1.4;
 }
 
+.info-window__badge {
+  background: var(--color-sidebar-input);
+  color: #e5e5ea;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.info-window__badge--closed {
+  background: rgba(152, 152, 157, 0.3);
+  color: #ffffff;
+}
+
+.info-window__rating-link {
+  color: var(--color-link);
+  text-decoration: none;
+  font-size: 13px;
+  flex-shrink: 0;
+  padding: 4px 0;
+}
+
+@media (hover: hover) {
+  .info-window__rating-link:hover {
+    text-decoration: underline;
+  }
+}
+
+.info-window__hours--unknown {
+  color: var(--color-hours-unknown);
+}
+
 /* ── Place form modal (shared by add + edit, from either view) ───────────────── */
 
 .place-modal {
@@ -291,18 +693,19 @@ html, body, #root {
 .place-modal__backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.56);
 }
 
 .place-modal__sheet {
   position: relative;
   width: 100%;
-  max-height: 85vh;
+  max-height: 85dvh;
   overflow-y: auto;
   background: var(--color-sidebar-bg);
-  border-radius: 16px 16px 0 0;
-  padding: 20px;
-  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.4);
+  border-radius: 18px 18px 0 0;
+  padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.45);
+  animation: place-card-in 0.24s var(--ease-out);
 }
 
 .place-modal__header {
@@ -312,30 +715,17 @@ html, body, #root {
   margin-bottom: 16px;
 }
 
-@media (min-width: 768px) {
-  .place-modal {
-    align-items: center;
-    justify-content: center;
-  }
-
-  .place-modal__sheet {
-    width: 420px;
-    max-height: 80vh;
-    border-radius: 16px;
-  }
-}
-
 /* ── Add place form ────────────────────────────────────────────────────────── */
 
 .add-place-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 14px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
   border-radius: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .add-place-form__field {
@@ -349,7 +739,7 @@ html, body, #root {
   border: 1px solid var(--color-sidebar-border);
   border-radius: 10px;
   color: var(--color-sidebar-text);
-  font-size: 15px;
+  font-size: 16px;
   outline: none;
   resize: vertical;
   font-family: inherit;
@@ -359,15 +749,16 @@ html, body, #root {
 
 .add-place-form__error {
   font-size: 13px;
-  color: #ff6b6b;
+  color: var(--color-danger);
 }
 
 .add-place-form__submit {
+  min-height: 46px;
   padding: 11px;
   background: var(--color-accent);
   border: none;
   border-radius: 10px;
-  color: white;
+  color: #ffffff;
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
@@ -379,18 +770,21 @@ html, body, #root {
 }
 
 .add-place-form__hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-sidebar-muted);
   margin: 0;
+  line-height: 1.4;
 }
 
 .add-place-form__delete-trigger {
+  min-height: 44px;
   padding: 11px;
   background: transparent;
-  border: 1px solid var(--color-sidebar-border);
+  border: 1px solid rgba(255, 69, 58, 0.35);
   border-radius: 10px;
-  color: #ff6b6b;
+  color: var(--color-danger);
   font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -399,8 +793,8 @@ html, body, #root {
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  background: rgba(255, 107, 107, 0.1);
-  border: 1px solid rgba(255, 107, 107, 0.4);
+  background: rgba(255, 69, 58, 0.12);
+  border: 1px solid rgba(255, 69, 58, 0.45);
   border-radius: 10px;
   font-size: 13px;
   color: var(--color-sidebar-text);
@@ -413,6 +807,7 @@ html, body, #root {
 
 .add-place-form__cancel {
   flex: 1;
+  min-height: 44px;
   padding: 10px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
@@ -424,11 +819,12 @@ html, body, #root {
 
 .add-place-form__delete {
   flex: 1;
+  min-height: 44px;
   padding: 10px;
-  background: #ff6b6b;
+  background: var(--color-danger);
   border: none;
   border-radius: 8px;
-  color: white;
+  color: #ffffff;
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
@@ -440,111 +836,14 @@ html, body, #root {
   cursor: default;
 }
 
-/* ── Marker pins ───────────────────────────────────────────────────────────── */
-
-.marker-pin {
-  width: 20px;
-  height: 20px;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  border: 1.5px solid rgba(0,0,0,0.15);
-  cursor: pointer;
-  transition: transform 0.15s;
-}
-
-.marker-pin:hover {
-  transform: rotate(-45deg) scale(1.15);
-}
-
-.marker-pin--restaurant { background: var(--color-restaurant); }
-.marker-pin--bar        { background: var(--color-bar); }
-.marker-pin--snack      { background: var(--color-snack); }
-.marker-pin--want       { opacity: 0.55; }
-
-/* ── Info window ───────────────────────────────────────────────────────────── */
-
-.info-window {
-  min-width: 220px;
-  max-width: 290px;
-  font-family: var(--font);
-}
-
-.info-window__name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #1c1c1e;
-  margin-bottom: 3px;
-}
-
-.info-window__facts {
-  font-size: 13px;
-  color: #3a3a3c;
-  margin-bottom: 5px;
-}
-
-.info-window__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: #636366;
-  margin-bottom: 4px;
-}
-
-.info-window__neighborhood {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.info-window__badge {
-  background: #f2f2f7;
-  padding: 2px 7px;
-  border-radius: 10px;
-  flex-shrink: 0;
-}
-
-.info-window__badge--closed {
-  background: var(--color-closed);
-  color: white;
-}
-
-.info-window__rating-link {
-  color: #007aff;
-  text-decoration: none;
-  font-size: 12px;
-  flex-shrink: 0;
-}
-
-.info-window__rating-link:hover {
-  text-decoration: underline;
-}
-
-.info-window__notes {
-  font-size: 13px;
-  color: #3a3a3c;
-  line-height: 1.4;
-  margin-top: 2px;
-}
-
-.info-window__hours--unknown {
-  color: #c9a227;
-  font-style: italic;
-}
-
 /* ── Filter bar ────────────────────────────────────────────────────────────── */
 
-/* A slim, always-visible bar - live search, a live result count, and (only
-   when non-empty) a row of removable chips for every active filter. Nothing
-   else about filtering is ever permanently on screen; Category/Status/
-   Price/etc. only appear once the settings icon opens the sheet below. */
 .filter-bar {
   flex-shrink: 0;
   width: 100%;
-  background: rgba(28, 28, 30, 0.94);
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
-  padding: 10px 16px;
+  background: rgba(28, 28, 30, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
 }
 
 .filter-bar__row {
@@ -570,18 +869,19 @@ html, body, #root {
 
 .filter-bar__input {
   width: 100%;
-  padding: 9px 12px 9px 34px;
+  min-height: 44px;
+  padding: 10px 12px 10px 36px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
-  border-radius: 9px;
+  border-radius: 10px;
   color: var(--color-sidebar-text);
-  font-size: 14px;
+  font-size: 16px;
   outline: none;
   transition: border-color 0.15s;
 }
 
 .filter-bar__input::placeholder { color: var(--color-sidebar-muted); }
-.filter-bar__input:focus { border-color: var(--color-accent); }
+.filter-bar__input:focus { border-color: var(--color-restaurant); }
 
 .filter-bar__settings {
   position: relative;
@@ -589,11 +889,11 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
-  border-radius: 9px;
+  border-radius: 10px;
   color: var(--color-sidebar-text);
   cursor: pointer;
 }
@@ -602,23 +902,37 @@ html, body, #root {
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--color-accent);
-  color: white;
-  font-size: 10px;
+  color: #ffffff;
+  font-size: 11px;
   font-weight: 700;
-  border-radius: 8px;
+  border-radius: 9px;
+}
+
+.filter-bar__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .filter-bar__count {
   font-size: 12px;
   color: var(--color-sidebar-muted);
-  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.last-updated {
+  font-size: 12px;
+  color: var(--color-sidebar-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-bar__chips {
@@ -635,13 +949,17 @@ html, body, #root {
 }
 
 .filter-sidebar__close {
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px -8px 0;
   background: none;
   border: none;
+  border-radius: 10px;
   color: var(--color-sidebar-muted);
-  font-size: 24px;
   cursor: pointer;
-  line-height: 1;
-  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .filter-section__label {
@@ -654,7 +972,7 @@ html, body, #root {
 }
 
 .filter-section__label--spaced {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .filter-toggle-group {
@@ -664,31 +982,29 @@ html, body, #root {
 }
 
 .filter-toggle-group--spaced {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .filter-toggle {
-  padding: 7px 14px;
+  min-height: 38px;
+  padding: 8px 14px;
   border-radius: 20px;
   border: 1px solid var(--color-sidebar-border);
   background: transparent;
   color: var(--color-sidebar-muted);
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
   white-space: nowrap;
 }
 
-.filter-toggle:hover {
-  border-color: #636366;
-  color: var(--color-sidebar-text);
+@media (hover: hover) {
+  .filter-toggle:hover {
+    border-color: #636366;
+    color: var(--color-sidebar-text);
+  }
 }
 
-/* :hover has higher specificity (class + pseudo-class) than a single class
-   like --active alone, so without this explicit :hover override, hovering
-   (or, on mobile, the lingering hover state after a tap) an active toggle
-   makes its text fall back to :hover's white - white text on --active's
-   white background. */
 .filter-toggle--active,
 .filter-toggle--active:hover {
   background: var(--color-sidebar-text);
@@ -697,65 +1013,67 @@ html, body, #root {
   font-weight: 600;
 }
 
+/* Dark text on all three vivid pin colors guarantees >= 5.9:1 contrast
+   while keeping category chips 1:1 identical to map pin colors. */
 .filter-toggle--restaurant.filter-toggle--active,
-.filter-toggle--restaurant.filter-toggle--active:hover { background: var(--color-restaurant); border-color: var(--color-restaurant); color: white; }
+.filter-toggle--restaurant.filter-toggle--active:hover { background: var(--color-restaurant); border-color: var(--color-restaurant); color: #1c1c1e; }
 .filter-toggle--bar.filter-toggle--active,
-.filter-toggle--bar.filter-toggle--active:hover        { background: var(--color-bar); border-color: var(--color-bar); color: white; }
+.filter-toggle--bar.filter-toggle--active:hover        { background: var(--color-bar); border-color: var(--color-bar); color: #1c1c1e; }
 .filter-toggle--snacks.filter-toggle--active,
 .filter-toggle--snacks.filter-toggle--active:hover      { background: var(--color-snack); border-color: var(--color-snack); color: #1c1c1e; }
 .filter-toggle--closed.filter-toggle--active,
-.filter-toggle--closed.filter-toggle--active:hover      { background: var(--color-closed); border-color: var(--color-closed); color: white; }
+.filter-toggle--closed.filter-toggle--active:hover      { background: var(--color-closed); border-color: var(--color-closed); color: #1c1c1e; }
 
 /* ── Active filter chips (in the slim bar) + suggestions dropdown ─────────────── */
 
 .token-field__tag {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 7px 14px;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 13px;
   border-radius: 20px;
   border: 1px solid transparent;
-  color: white;
+  color: #ffffff;
   font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-/* Cuisine chips are colored by whichever type they predominantly belong to,
-   reinforcing the existing restaurant/bar/snack color system rather than
-   introducing an unrelated 4th color. Neighborhood chips get their own
-   distinct neutral color since they filter on a different field entirely. */
-.token-field__tag--restaurant   { background: var(--color-restaurant); }
-.token-field__tag--bar          { background: var(--color-bar); }
+.token-field__tag--restaurant   { background: var(--color-restaurant); color: #1c1c1e; }
+.token-field__tag--bar          { background: var(--color-bar); color: #1c1c1e; }
 .token-field__tag--snacks       { background: var(--color-snack); color: #1c1c1e; }
-.token-field__tag--neighborhood { background: #5e5ce6; }
+.token-field__tag--neighborhood { background: #5e5ce6; color: #ffffff; }
 .token-field__tag--neutral      { background: var(--color-sidebar-input); border-color: var(--color-sidebar-border); color: var(--color-sidebar-text); }
 
 .filter-search {
   width: 100%;
+  min-height: 44px;
   padding: 11px 14px;
-  background: var(--color-sidebar-input);
+  background: var(--color-sidebar-bg);
   border: 1px solid var(--color-sidebar-border);
   border-radius: 10px;
   color: var(--color-sidebar-text);
-  font-size: 15px;
+  font-size: 16px;
   outline: none;
   transition: border-color 0.15s;
 }
 
 .filter-search::placeholder { color: var(--color-sidebar-muted); }
+.filter-search:focus { border-color: var(--color-restaurant); }
 
 .token-field__suggestions {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  z-index: 10;
+  z-index: 30;
   background: var(--color-sidebar-input);
   border: 1px solid var(--color-sidebar-border);
   border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 
 .token-field__suggestion {
@@ -764,6 +1082,7 @@ html, body, #root {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-height: 44px;
   text-align: left;
   padding: 10px 14px;
   background: transparent;
@@ -773,8 +1092,10 @@ html, body, #root {
   cursor: pointer;
 }
 
-.token-field__suggestion:hover {
-  background: rgba(255, 255, 255, 0.08);
+@media (hover: hover) {
+  .token-field__suggestion:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 .token-field__suggestion-label {
@@ -787,7 +1108,7 @@ html, body, #root {
 
 .token-field__suggestion-kind {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-sidebar-muted);
 }
 
@@ -795,6 +1116,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 44px;
   color: var(--color-sidebar-text);
   font-size: 15px;
 }
@@ -802,14 +1124,15 @@ html, body, #root {
 .filter-switch-row--nested {
   margin-top: 10px;
   padding-left: 12px;
-  font-size: 13px;
-  opacity: 0.8;
+  font-size: 14px;
+  color: var(--color-sidebar-muted);
 }
 
 .filter-switch {
   position: relative;
-  width: 44px;
-  height: 26px;
+  width: 48px;
+  height: 28px;
+  flex-shrink: 0;
 }
 
 .filter-switch input {
@@ -822,7 +1145,7 @@ html, body, #root {
   position: absolute;
   inset: 0;
   background: #3a3a3c;
-  border-radius: 13px;
+  border-radius: 14px;
   cursor: pointer;
   transition: background 0.2s;
 }
@@ -830,13 +1153,13 @@ html, body, #root {
 .filter-switch__track::after {
   content: '';
   position: absolute;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: white;
+  background: #ffffff;
   top: 3px;
   left: 3px;
-  transition: transform 0.2s;
+  transition: transform 0.2s var(--ease-out);
 }
 
 .filter-switch input:checked + .filter-switch__track {
@@ -844,51 +1167,91 @@ html, body, #root {
 }
 
 .filter-switch input:checked + .filter-switch__track::after {
-  transform: translateX(18px);
+  transform: translateX(20px);
 }
 
 .filter-reset {
   width: 100%;
+  min-height: 44px;
   padding: 12px;
   background: transparent;
   border: 1px solid var(--color-sidebar-border);
   color: var(--color-sidebar-muted);
   border-radius: 10px;
   font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: border-color 0.15s, color 0.15s;
 }
 
 .filter-reset--spaced {
-  margin-top: 20px;
+  margin-top: 14px;
 }
 
-.filter-reset:hover {
-  border-color: var(--color-sidebar-text);
-  color: var(--color-sidebar-text);
+@media (hover: hover) {
+  .filter-reset:hover {
+    border-color: var(--color-sidebar-text);
+    color: var(--color-sidebar-text);
+  }
 }
 
-/* ── Last updated ──────────────────────────────────────────────────────────── */
+/* ── Coarse pointer (mobile touch) ergonomics ──────────────────────────────── */
 
-.last-updated {
-  position: fixed;
-  bottom: 16px;
-  right: 16px;
-  background: rgba(28, 28, 30, 0.85);
-  color: #ebebf5cc;
-  font-size: 11px;
-  padding: 5px 10px;
-  border-radius: 20px;
-  backdrop-filter: blur(8px);
-  z-index: 10;
-  pointer-events: none;
-  letter-spacing: 0.02em;
+@media (pointer: coarse) {
+  .list-row__edit {
+    width: 44px;
+    height: 44px;
+  }
+
+  .filter-toggle,
+  .token-field__tag {
+    min-height: 40px;
+  }
 }
 
 /* ── Desktop adjustments ───────────────────────────────────────────────────── */
 
 @media (min-width: 768px) {
-  .last-updated {
-    right: 16px;
+  .filter-bar {
+    padding: 10px 16px;
+  }
+
+  .place-modal {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .place-modal__sheet {
+    width: 420px;
+    max-height: 80dvh;
+    border-radius: 16px;
+    padding-bottom: 20px;
+  }
+
+  .place-card {
+    left: 16px;
+    right: auto;
+    bottom: 16px;
+    width: 360px;
+  }
+
+  /* Keep GPS button cleanly above Google Maps' desktop bottom-right zoom buttons */
+  .map-locate-btn {
+    right: 10px;
+    bottom: 112px;
+  }
+
+  .map-locate-btn--hidden {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place-card,
+  .place-modal__sheet,
+  .map-locate-btn--locating {
+    animation: none;
   }
 }
