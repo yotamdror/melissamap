@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useDeferredValue, useState, useEffect, useMemo } from 'react';
 import PasswordGate from './components/PasswordGate';
 import MapView from './components/MapView';
 import ListView from './components/ListView';
@@ -24,7 +24,25 @@ const DEFAULT_FILTERS: Filters = {
   closedOnly: false,
 };
 
-function applyFilters(places: Place[], filters: Filters): Place[] {
+function buildSearchText(p: Place): string {
+  const tags = (p.cuisineTags ?? []).join(' ');
+  return `${p.name} ${p.notes} ${p.neighborhood} ${p.cuisine ?? ''} ${tags}`.toLowerCase();
+}
+
+function applyFilters(
+  places: Place[],
+  filters: Filters,
+  searchIndex: WeakMap<Place, string>,
+): Place[] {
+  const query = filters.search ? filters.search.toLowerCase() : '';
+  const hasPriceFilter = filters.priceLevel.length < 4;
+  const hasCuisineFilter = filters.cuisine.length > 0;
+  const hasNeighborhoodFilter = filters.neighborhood.length > 0;
+  const wantRestaurant = filters.types.includes('restaurant');
+  const wantBar = filters.types.includes('bar');
+  const wantSnacks = filters.types.includes('snacks');
+  const now = filters.openNow ? new Date() : undefined;
+
   return places.filter(p => {
     // Closed places never mix with the normal view - closedOnly is an
     // exclusive admin mode, not an additive facet.
@@ -32,9 +50,9 @@ function applyFilters(places: Place[], filters: Filters): Place[] {
     if (p.closed) return false;
 
     const typeMatch =
-      (filters.types.includes('restaurant') && p.isRestaurant) ||
-      (filters.types.includes('bar') && p.isBar) ||
-      (filters.types.includes('snacks') && p.isSnacksDessert);
+      (wantRestaurant && p.isRestaurant) ||
+      (wantBar && p.isBar) ||
+      (wantSnacks && p.isSnacksDessert);
     if (!typeMatch) return false;
 
     if (filters.visited === 'been' && !p.hasBeenTo) return false;
@@ -44,29 +62,27 @@ function applyFilters(places: Place[], filters: Filters): Place[] {
     // (~13% of the dataset). Only exclude those once the filter is actually
     // narrowed - otherwise unpriced places can't be confirmed to match the
     // selected levels and would otherwise leak through every price filter.
-    if (filters.priceLevel.length < 4 && (!p.priceLevel || !filters.priceLevel.includes(p.priceLevel))) {
+    if (hasPriceFilter && (!p.priceLevel || !filters.priceLevel.includes(p.priceLevel))) {
       return false;
     }
 
     if (filters.openNow) {
       if (p.openPeriods) {
-        if (!isOpenNow(p.openPeriods)) return false;
+        if (!isOpenNow(p.openPeriods, now)) return false;
       } else if (!filters.includeUnknownHours) {
         return false;
       }
     }
 
-    if (filters.cuisine.length && !filters.cuisine.includes(p.cuisine ?? '')) return false;
+    if (hasCuisineFilter && !filters.cuisine.includes(p.cuisine ?? '')) return false;
 
-    if (filters.neighborhood.length && !filters.neighborhood.includes(p.neighborhood)) return false;
+    if (hasNeighborhoodFilter && !filters.neighborhood.includes(p.neighborhood)) return false;
 
     if (filters.hasNotes && !p.notes) return false;
 
-    if (filters.search) {
-      const q = filters.search.toLowerCase();
-      const tags = (p.cuisineTags ?? []).join(' ');
-      const haystack = `${p.name} ${p.notes} ${p.neighborhood} ${p.cuisine ?? ''} ${tags}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
+    if (query) {
+      const haystack = searchIndex.get(p) ?? buildSearchText(p);
+      if (!haystack.includes(query)) return false;
     }
 
     return true;
@@ -83,27 +99,39 @@ export default function App() {
   // null = closed, 'new' = add form, a Place = editing that place
   const [formTarget, setFormTarget] = useState<Place | 'new' | null>(null);
 
+  // Combine initial auth verification and places load into a single request
+  // (matching index.html's credentialed preload) to eliminate the /api/verify
+  // -> /api/places startup waterfall on mobile.
   useEffect(() => {
-    fetch('/api/verify')
-      .then(async r => setRole(r.ok ? ((await r.json()).role ?? null) : null))
-      .catch(() => setRole(null));
-  }, []);
-
-  useEffect(() => {
-    if (!role) return;
+    if (role === null || data) return;
     const controller = new AbortController();
     setLoadFailed(false);
-    fetch('/api/places', { signal: controller.signal })
-      .then(r => {
+    fetch('/api/places', {
+      mode: 'cors',
+      credentials: 'include',
+      signal: controller.signal,
+    })
+      .then(async r => {
+        if (r.status === 401) {
+          setRole(null);
+          setData(null);
+          return;
+        }
         if (!r.ok) throw new Error('Places request failed');
-        return r.json();
+        const payload = await r.json() as PlacesData;
+        if (payload.role !== 'admin' && payload.role !== 'viewer') {
+          setRole(null);
+          setData(null);
+          return;
+        }
+        setRole(payload.role);
+        setData(payload);
       })
-      .then(setData)
       .catch(() => {
         if (!controller.signal.aborted) setLoadFailed(true);
       });
     return () => controller.abort();
-  }, [role, attempt]);
+  }, [role, data, attempt]);
 
   function logout() {
     fetch('/api/logout', { method: 'POST' }).finally(() => {
@@ -132,7 +160,18 @@ export default function App() {
 
   const places = data?.places ?? EMPTY_PLACES;
   const mappablePlaces = useMemo(() => places.filter(p => p.lat != null && p.lng != null), [places]);
-  const filtered = useMemo(() => applyFilters(mappablePlaces, filters), [mappablePlaces, filters]);
+  const searchIndex = useMemo(() => {
+    const map = new WeakMap<Place, string>();
+    for (const p of mappablePlaces) {
+      map.set(p, buildSearchText(p));
+    }
+    return map;
+  }, [mappablePlaces]);
+  const deferredFilters = useDeferredValue(filters);
+  const filtered = useMemo(
+    () => applyFilters(mappablePlaces, deferredFilters, searchIndex),
+    [mappablePlaces, deferredFilters, searchIndex],
+  );
   const cuisines = useMemo(() => [...new Set(places.map(p => p.cuisine).filter(Boolean))].sort() as string[], [places]);
   const neighborhoods = useMemo(() => [...new Set(places.map(p => p.neighborhood).filter(Boolean))].sort(), [places]);
 
@@ -155,7 +194,14 @@ export default function App() {
     return types;
   }, [places]);
 
-  if (role === undefined) return null;
+  if (role === undefined) {
+    if (!loadFailed) return null;
+    return (
+      <div className="app">
+        <div role="alert">Places could not load. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
+      </div>
+    );
+  }
   if (!role) return <PasswordGate onSuccess={setRole} />;
   const isAdmin = role === 'admin';
 
